@@ -1,194 +1,37 @@
-# Xiaozhi Voice Assistant for Phicomm R1
+# R1 Xiaozhi
 
-Tích hợp trợ lý giọng nói AI **Xiaozhi** vào loa **Phicomm R1**, biến nó thành smart speaker thông minh.
+Voice client for the Phicomm R1 (Android 5.1) talking to a self-hosted
+[xiaozhi-esp32-server](https://github.com/xinnan-tech/xiaozhi-esp32-server) (tested with 0.9.8).
+No cloud account or internet access is needed.
 
-## ✨ Tính năng
+The other documents in this repository describe the previous version of the app and no longer apply.
 
-- 🎙️ **Wake Word Detection** - Kích hoạt bằng "小智" (Xiao Zhi)
-- ☁️ **Xiaozhi Cloud Integration** - Kết nối với Xiaozhi AI Cloud
-- 🏠 **Self-hosted Support** - Hỗ trợ chạy server riêng
-- 🔄 **Auto Fallback** - Tự động chuyển sang backup nếu mất kết nối
-- 💡 **LED Status Indicator** - Hiển thị trạng thái qua LED
-- 🔊 **Audio Playback** - Phát âm thanh TTS từ Xiaozhi
-- 🚀 **Auto Start on Boot** - Tự động khởi động khi bật máy
-- 🌐 **HTTP Control Panel** - Web interface để quản lý và xem pairing code
+## Build
 
-## 📱 Pairing với Xiaozhi Cloud
+JDK 17 and Android SDK 34. Put `sdk.dir=...` in `local.properties`, then:
 
-### Bước 1: Cài đặt APK lên R1
-```bash
-adb install -r R1Xiaozhi-v1.0.0-release.apk
-```
+    ./gradlew assembleDebug
 
-### Bước 2: Lấy mã Pairing Code
+## Install and configure
 
-**Cách 1: Xem qua ADB**
-```bash
-adb logcat | grep "Pairing Code"
-# Output: XiaozhiConnection: XIAOZHI PAIRING CODE: 123456
-```
+    adb connect R1_IP:5555
+    adb push app/build/outputs/apk/debug/app-debug.apk /data/local/tmp/r1x.apk
+    adb shell /system/bin/pm install -r /data/local/tmp/r1x.apk
+    adb shell am start -n com.phicomm.r1.xiaozhi/.MainActivity --es ota_url http://SERVER_IP:8003/xiaozhi/ota/
 
-**Cách 2: Truy cập Web UI**
-```
-http://[R1_IP_ADDRESS]:8088
-```
+## Use
 
-Bạn sẽ thấy **mã 6 số** hiển thị to và rõ ràng.
+Press the button on top of the speaker and talk after the beep. The conversation continues until
+15 seconds of silence. Press again to stop listening, or to interrupt a reply.
 
-### Bước 3: Thêm thiết bị vào Xiaozhi Console
+Without pressing the button (testing, automation):
 
-1. Truy cập https://xiaozhi.me/console/agents
-2. Tạo Agent mới (hoặc chọn Agent hiện có)
-3. Click **"Add Device"**
-4. Nhập **mã 6 số** từ R1
-5. ✅ Hoàn tất!
+    adb shell am start -n com.phicomm.r1.xiaozhi/.MainActivity --ez wake true
 
-### Bước 4: Cấu hình Agent
+Add `--es test_wav /data/local/tmp/q.wav` (16 kHz mono WAV) to send a file instead of the microphone.
 
-```
-Dialogue Language: Vietnamese
-Voice Role: Giọng nữ (hoặc nam)
-Role Introduction:
-  Tôi là {{assistant_name}}, trợ lý ảo thông minh trên loa Phicomm R1.
-  Tôi có giọng nói dễ nghe, thích dùng câu ngắn gọn và luôn sẵn sàng giúp đỡ bạn.
-```
+Log: `adb logcat | grep R1Xiaozhi`
 
-## 🚀 Quick Start
+## Not implemented
 
-### Download APK
-```bash
-# Download từ GitHub Releases
-wget https://github.com/xuan2261/r1-xiaozhi/releases/latest/download/R1Xiaozhi-v1.0.0-release.apk
-```
-
-### Cài đặt
-```bash
-# Kết nối R1 qua ADB
-adb connect 192.168.1.XXX:5555
-
-# Cài APK
-adb install -r R1Xiaozhi-v1.0.0-release.apk
-
-# Grant permissions
-adb shell pm grant com.phicomm.r1.xiaozhi android.permission.RECORD_AUDIO
-adb shell pm grant com.phicomm.r1.xiaozhi android.permission.WRITE_EXTERNAL_STORAGE
-```
-
-### Khởi động
-```bash
-# Start services
-adb shell am start -n com.phicomm.r1.xiaozhi/.ui.MainActivity
-```
-
-### Xem Pairing Code
-```bash
-# Qua ADB
-adb logcat | grep "PAIRING CODE"
-
-# Hoặc mở browser
-# http://192.168.1.XXX:8088
-```
-
-## 📖 Hướng dẫn chi tiết
-
-Xem file [`HUONG_DAN_CAI_DAT.md`](../HUONG_DAN_CAI_DAT.md) để có hướng dẫn đầy đủ về:
-- Chuẩn bị môi trường phát triển
-- Build từ source code
-- Cấu hình nâng cao
-- Troubleshooting
-- Root và LED control
-
-## 🏗️ Build từ Source
-
-```bash
-# Clone repository
-git clone https://github.com/xuan2261/r1-xiaozhi.git
-cd r1-xiaozhi/R1XiaozhiApp
-
-# Build Debug APK
-./gradlew assembleDebug
-
-# Build Release APK
-./gradlew assembleRelease
-
-# APK output
-# app/build/outputs/apk/debug/app-debug.apk
-# app/build/outputs/apk/release/app-release.apk
-```
-
-## 🌐 HTTP API Endpoints
-
-Sau khi cài app, bạn có thể access các endpoints này:
-
-- `http://[R1_IP]:8088/` - Home page với pairing code
-- `http://[R1_IP]:8088/pairing` - JSON pairing info
-- `http://[R1_IP]:8088/status` - Device status
-- `http://[R1_IP]:8088/config` - Configuration
-- `http://[R1_IP]:8088/start` - Start services
-- `http://[R1_IP]:8088/stop` - Stop services
-
-## 🔧 Tech Stack
-
-- **Android API 22** (Lollipop 5.1) - Target cho Phicomm R1
-- **Rockchip RK3229** - R1's chipset (ARMv7)
-- **Java 7** - Backward compatibility
-- **OkHttp 3.12.13** - WebSocket communication
-- **NanoHTTPD** - Embedded HTTP server
-- **Gson** - JSON parsing
-
-## 📦 Dependencies
-
-```gradle
-// Network
-compile 'com.squareup.okhttp3:okhttp:3.12.13'
-compile 'com.google.code.gson:gson:2.8.5'
-
-// HTTP Server
-compile 'org.nanohttpd:nanohttpd:2.3.1'
-compile 'org.nanohttpd:nanohttpd-websocket:2.3.1'
-
-// Logging
-compile 'com.jakewharton.timber:timber:4.5.1'
-```
-
-## 📂 Project Structure
-
-```
-R1XiaozhiApp/
-├── app/
-│   └── src/main/
-│       ├── java/com/phicomm/r1/xiaozhi/
-│       │   ├── config/          # Configuration
-│       │   ├── service/         # Background services
-│       │   ├── ui/              # Activities
-│       │   ├── receiver/        # Broadcast receivers
-│       │   └── util/            # Utilities
-│       ├── res/                 # Resources
-│       └── AndroidManifest.xml
-├── build.gradle
-└── README.md
-```
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## 📄 License
-
-MIT License - Free to use and modify
-
-## 🙏 Credits
-
-- **Xiaozhi AI** - https://xiaozhi.me
-- **Phicomm R1** - Hardware platform
-- **Community** - Testing and feedback
-
-## 📞 Support
-
-- **Documentation**: [HUONG_DAN_CAI_DAT.md](../HUONG_DAN_CAI_DAT.md)
-- **Issues**: https://github.com/xuan2261/r1-xiaozhi/issues
-- **Xiaozhi Docs**: https://stable-learn.com/en/py-xiaozhi-guide/
-
----
-
-**Made with ❤️ for Phicomm R1 Community**
+Wake word, LED ring, echo cancelling (the microphone is muted while a reply plays).
