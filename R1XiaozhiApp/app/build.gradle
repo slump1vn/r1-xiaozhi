@@ -27,4 +27,6 @@ dependencies {
     implementation 'org.java-websocket:Java-WebSocket:1.5.7'
     // Android 5.1 has no Opus encoder, so encode/decode with this pure-Java port of libopus.
     implementation 'io.github.jaredmdobson:concentus:1.0.2'
+    // Offline speech recognition for the wake phrase.
+    implementation 'com.alphacephei:vosk-android:0.3.47'
 }

@@ -72,6 +72,22 @@ public class MainActivity extends Activity {
             Settings.setOtaUrl(this, url);
             otaUrl.setText(Settings.otaUrl(this));
         }
+        boolean wakeSettingsChanged = false;
+        if (intent.hasExtra("wake_phrase")) {
+            Settings.setWakePhrase(this, intent.getStringExtra("wake_phrase"));
+            wakeSettingsChanged = true;
+        }
+        if (intent.hasExtra("wake_conf")) {
+            Settings.setWakeConfidence(this, intent.getFloatExtra("wake_conf", 0.9f));
+            wakeSettingsChanged = true;
+        }
+        if (intent.hasExtra("model_path")) {
+            Settings.setModelPath(this, intent.getStringExtra("model_path"));
+            wakeSettingsChanged = true;
+        }
+        if (wakeSettingsChanged) {
+            command(VoiceService.ACTION_RELOAD_WAKE, null);
+        }
         if (intent.getBooleanExtra("wake", false)) {
             command(VoiceService.ACTION_TOGGLE, intent.getStringExtra("test_wav"));
         }

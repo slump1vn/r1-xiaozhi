@@ -17,6 +17,9 @@ import org.java_websocket.handshake.ServerHandshake;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import org.vosk.Model;
+
+import java.io.File;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
@@ -29,6 +32,7 @@ import java.util.Map;
  */
 public class VoiceService extends Service {
     static final String ACTION_TOGGLE = "toggle";
+    static final String ACTION_RELOAD_WAKE = "reload_wake";
 
     private static final String TAG = "R1Xiaozhi";
     private static final long SILENCE_TIMEOUT_MS = 15000;
@@ -47,6 +51,8 @@ public class VoiceService extends Service {
     private volatile Client client;
     private String sessionId = "";
     private String testWav;
+    private Model wakeModel;
+    private WakeWord wakeWord;
 
     private final Runnable timeout = new Runnable() {
         @Override
@@ -77,10 +83,78 @@ public class VoiceService extends Service {
                 .setContentTitle("R1 Xiaozhi")
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .build());
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                loadWakeModel();
+            }
+        });
+    }
+
+    /** Loads the Vosk model (a few seconds) and starts listening for the wake phrase. */
+    private void loadWakeModel() {
+        stopWake();
+        if (wakeModel != null) {
+            wakeModel.close();
+            wakeModel = null;
+        }
+        String path = Settings.modelPath(this);
+        if (Settings.wakePhrase(this).isEmpty() || !new File(path, "am").isDirectory()) {
+            Log.i(TAG, "wake phrase off (no phrase set or no model at " + path + ")");
+            return;
+        }
+        try {
+            wakeModel = new Model(path);
+        } catch (Throwable e) {
+            Log.e(TAG, "cannot load wake model", e);
+            return;
+        }
+        startWake();
+    }
+
+    private void startWake() {
+        if (wakeModel == null || wakeWord != null || state != State.IDLE) {
+            return;
+        }
+        Log.i(TAG, "listening for \"" + Settings.wakePhrase(this) + "\"");
+        wakeWord = new WakeWord(wakeModel, Settings.wakePhrase(this), Settings.wakeConfidence(this),
+                new WakeWord.Listener() {
+                    @Override
+                    public void onWake() {
+                        handler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (state == State.IDLE) {
+                                    toggle(null);
+                                }
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onFailure(String reason) {
+                        Log.w(TAG, "wake word: " + reason);
+                    }
+                });
+    }
+
+    private void stopWake() {
+        if (wakeWord != null) {
+            wakeWord.stop();
+            wakeWord = null;
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_RELOAD_WAKE.equals(intent.getAction())) {
+            handler.post(new Runnable() {
+                @Override
+                public void run() {
+                    loadWakeModel();
+                }
+            });
+        }
         if (intent != null && ACTION_TOGGLE.equals(intent.getAction())) {
             final String wav = intent.getStringExtra("test_wav");
             handler.post(new Runnable() {
@@ -104,6 +178,10 @@ public class VoiceService extends Service {
             @Override
             public void run() {
                 endSession("service stopped");
+                stopWake();
+                if (wakeModel != null) {
+                    wakeModel.close();
+                }
                 speaker.release();
                 tone.release();
                 thread.quit();
@@ -116,6 +194,7 @@ public class VoiceService extends Service {
     private void toggle(String wav) {
         switch (state) {
             case IDLE:
+                stopWake();
                 testWav = wav;
                 connect();
                 break;
@@ -134,8 +213,10 @@ public class VoiceService extends Service {
         if (otaUrl.isEmpty()) {
             Log.w(TAG, "no OTA URL configured");
             tone.startTone(ToneGenerator.TONE_PROP_NACK, 300);
+            startWake();
             return;
         }
+        handler.removeCallbacks(startWakeLater);
         setState(State.CONNECTING);
         wakeLock.acquire();
         arm(REPLY_TIMEOUT_MS);
@@ -264,7 +345,16 @@ public class VoiceService extends Service {
             speaker.flush();
         }
         wakeLock.release();
+        // Give the speaker a moment to stop so the end of the reply is not taken for the phrase.
+        handler.postDelayed(startWakeLater, 1000);
     }
+
+    private final Runnable startWakeLater = new Runnable() {
+        @Override
+        public void run() {
+            startWake();
+        }
+    };
 
     private void setState(State next) {
         if (state != next) {

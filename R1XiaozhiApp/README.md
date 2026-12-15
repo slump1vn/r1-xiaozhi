@@ -19,9 +19,25 @@ JDK 17 and Android SDK 34. Put `sdk.dir=...` in `local.properties`, then:
     adb shell /system/bin/pm install -r /data/local/tmp/r1x.apk
     adb shell am start -n com.phicomm.r1.xiaozhi/.MainActivity --es ota_url http://SERVER_IP:8003/xiaozhi/ota/
 
+## Wake phrase (optional)
+
+The app listens for "trợ lý ơi" with [Vosk](https://alphacephei.com/vosk/) while idle. It needs the
+small Vietnamese model, which is not part of this repository:
+
+    curl -LO https://alphacephei.com/vosk/models/vosk-model-small-vn-0.4.zip
+    unzip vosk-model-small-vn-0.4.zip
+    adb push vosk-model-small-vn-0.4 /data/local/tmp/vosk-model
+
+Without the model the app starts normally and only the button works. Settings (any of them, over adb):
+
+    adb shell am start -n com.phicomm.r1.xiaozhi/.MainActivity --es wake_phrase "trợ lý ơi" --ef wake_conf 0.9
+
+`wake_phrase ""` turns it off. Lower `wake_conf` makes it answer more easily and also more often by mistake.
+The idle listener uses about a third of one CPU core and 110 MB of RAM on the R1.
+
 ## Use
 
-Press the button on top of the speaker and talk after the beep. The conversation continues until
+Say the wake phrase, or press the button on top of the speaker, and talk after the beep. The conversation continues until
 15 seconds of silence. Press again to stop listening, or to interrupt a reply.
 
 Without pressing the button (testing, automation):
@@ -34,4 +50,4 @@ Log: `adb logcat | grep R1Xiaozhi`
 
 ## Not implemented
 
-Wake word, LED ring, echo cancelling (the microphone is muted while a reply plays).
+LED ring, echo cancelling (the microphone is muted while a reply plays).
